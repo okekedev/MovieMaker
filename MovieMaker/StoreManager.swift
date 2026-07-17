@@ -37,14 +37,16 @@ class StoreManager: ObservableObject {
     @Published var lastSpinDate: Date?
     private let lastSpinKey = "moviemaker.lastSpinDate"
 
-    /// Daily spin rules:
+    /// Daily spin rules — tuned so users win roughly every 2 days on average
+    /// (50% total win rate). Frames coins as a real "free video every couple
+    /// days" promise rather than a rare event.
     ///   - First-ever spin: guaranteed win of 2 coins (seeds user to 3 total).
     ///   - Subsequent spins:
-    ///       1/16 (6.25%) → +2 coins  (rare jackpot)
-    ///       1/4  (25%)   → +1 coin
+    ///       1/8  (12.5%) → +2 coins  (jackpot)
+    ///       1/2  (50%)   → +1 coin   (37.5% exclusive of jackpot band)
     ///       otherwise    → nothing (come back tomorrow)
-    static let spinChance2Coins: Double = 1.0 / 16.0
-    static let spinChance1Coin:  Double = 1.0 / 4.0
+    static let spinChance2Coins: Double = 1.0 / 8.0
+    static let spinChance1Coin:  Double = 1.0 / 2.0
 
     /// Has today already been spun?
     var hasSpunToday: Bool {

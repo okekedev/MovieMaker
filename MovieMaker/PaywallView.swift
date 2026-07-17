@@ -81,6 +81,13 @@ struct PaywallView: View {
                 }
                 .font(.system(size: 16.scaled))
                 .foregroundColor(.white.opacity(0.9))
+
+                Text("Spin daily for a free video — win every 2 days on average.")
+                    .font(.system(size: 13.scaled))
+                    .foregroundColor(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24.scaled)
+                    .padding(.top, 4.scaled)
             }
         }
     }

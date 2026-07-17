@@ -147,13 +147,55 @@ struct MediaSelectionView: View {
 
     @ViewBuilder
     private var headerView: some View {
-        // Header is intentionally empty — Coin/Spin removed for a quieter
-        // top area. Coin buy sheet still opens via the paywall path when the
-        // user hits the coin gate on export. Daily spin can be surfaced
-        // elsewhere (e.g., a settings menu) when needed.
-        HStack { Spacer() }
-            .frame(height: 12)
-            .background(Color.clear)
+        HStack(spacing: 10) {
+            // Coin balance chip — tap to buy more coins.
+            Button(action: { showingPaywall = true }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.brandAccent)
+                    Text("\(storeManager.coinBalance)")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.brandPrimary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.brandSecondary.opacity(0.6))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            // Daily spin — pulses coral when a spin is available today.
+            Button(action: { showingDailySpin = true }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "gift.fill")
+                        .font(.system(size: 14))
+                    Text(storeManager.canSpinNow ? "Free video" : "Come back tomorrow")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundColor(storeManager.canSpinNow ? .white : .brandPrimary.opacity(0.6))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    Group {
+                        if storeManager.canSpinNow {
+                            LinearGradient(colors: Color.primaryGradient, startPoint: .leading, endPoint: .trailing)
+                        } else {
+                            Color.brandSecondary.opacity(0.6)
+                        }
+                    }
+                )
+                .clipShape(Capsule())
+                .shadow(color: storeManager.canSpinNow ? .brandAccent.opacity(0.35) : .clear,
+                        radius: 10, x: 0, y: 4)
+            }
+            .buttonStyle(.plain)
+            .disabled(!storeManager.canSpinNow)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 
     @ViewBuilder
