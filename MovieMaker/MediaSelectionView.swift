@@ -147,7 +147,23 @@ struct MediaSelectionView: View {
 
     @ViewBuilder
     private var headerView: some View {
-        HStack {
+        HStack(spacing: 10) {
+            // Coin balance — real GoldCoin visual, tap opens the paywall
+            // to buy more.
+            Button(action: { showingPaywall = true }) {
+                HStack(spacing: 6) {
+                    GoldCoin(size: 20)
+                    Text("\(storeManager.coinBalance)")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.brandPrimary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.brandSecondary.opacity(0.6))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
             Spacer()
 
             // Daily spin — pulses coral when a spin is available today.
