@@ -147,24 +147,7 @@ struct MediaSelectionView: View {
 
     @ViewBuilder
     private var headerView: some View {
-        HStack(spacing: 10) {
-            // Coin balance chip — tap to buy more coins.
-            Button(action: { showingPaywall = true }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.brandAccent)
-                    Text("\(storeManager.coinBalance)")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.brandPrimary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Color.brandSecondary.opacity(0.6))
-                .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-
+        HStack {
             Spacer()
 
             // Daily spin — pulses coral when a spin is available today.
