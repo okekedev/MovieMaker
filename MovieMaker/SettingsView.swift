@@ -425,7 +425,8 @@ struct CompositionPreviewPlayer: View {
             let crop = item.cropRect.map { "\($0.origin.x),\($0.origin.y),\($0.width),\($0.height)" } ?? "n"
             return "\(item.id)-\(start)-\(end)-\(item.isMuted)-\(item.playbackRate)-\(crop)"
         }.joined(separator: "|")
-        return "\(orient)-\(mediaSig)"
+        let date = settings.dateStamp.map { "\(Int($0.timeIntervalSince1970))" } ?? "n"
+        return "\(orient)-\(date)-\(mediaSig)"
     }
 
     private func rebuild() async {
@@ -459,12 +460,21 @@ struct CompositionPreviewPlayer: View {
 
             var newFrames: [UIImage] = []
             newFrames.reserveCapacity(frameCount)
+            let dateOverlay = settings.dateStamp.map { Self.dateOverlayString(from: $0) }
             for i in 0..<frameCount {
                 let t = CMTime(seconds: totalSeconds * Double(i) / Double(frameCount - 1),
                                preferredTimescale: 600)
                 do {
                     let cg = try gen.copyCGImage(at: t, actualTime: nil)
-                    newFrames.append(UIImage(cgImage: cg))
+                    let frame = UIImage(cgImage: cg)
+                    // Mirror the compiler's export-time date overlay onto the
+                    // preview frame so aspect/renderSize/position can be
+                    // verified before running the real export.
+                    if let text = dateOverlay {
+                        newFrames.append(Self.drawDate(text, on: frame))
+                    } else {
+                        newFrames.append(frame)
+                    }
                 } catch {
                     print("[Preview] frame \(i) failed: \(error)")
                 }
@@ -481,6 +491,47 @@ struct CompositionPreviewPlayer: View {
             }
         } catch {
             print("Preview build failed: \(error)")
+        }
+    }
+
+    /// "JUL 17 2026" — matches VideoCompiler's export-time format exactly.
+    private static func dateOverlayString(from date: Date) -> String {
+        let df = DateFormatter()
+        df.dateFormat = "MMM d yyyy"
+        return df.string(from: date).uppercased()
+    }
+
+    /// Draw the date stamp onto a preview frame using the same font, color,
+    /// and bottom-right placement math the compiler applies in the exported
+    /// video (VideoCompiler.swift dateLayer block). Keeping the two in sync
+    /// lets the preview act as a WYSIWYG check for aspect + position.
+    private static func drawDate(_ text: String, on frame: UIImage) -> UIImage {
+        let size = frame.size
+        let fontSize = min(size.width, size.height) * 0.038
+        let margin = min(size.width, size.height) * 0.04
+        let font = UIFont(name: "Courier-Bold", size: fontSize)
+            ?? UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold)
+
+        let shadow = NSShadow()
+        shadow.shadowColor = UIColor.black.withAlphaComponent(0.6)
+        shadow.shadowOffset = CGSize(width: 1, height: 1)
+        shadow.shadowBlurRadius = 2
+
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor(red: 1.0, green: 0.55, blue: 0.15, alpha: 0.95),
+            .shadow: shadow
+        ]
+        let textSize = (text as NSString).size(withAttributes: attrs)
+
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            frame.draw(in: CGRect(origin: .zero, size: size))
+            let origin = CGPoint(
+                x: size.width - textSize.width - margin,
+                y: size.height - textSize.height - margin
+            )
+            (text as NSString).draw(at: origin, withAttributes: attrs)
         }
     }
 

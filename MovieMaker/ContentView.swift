@@ -21,12 +21,14 @@ struct ContentView: View {
     @State private var selectedMedia: [MediaItem] = []
     @State private var settings: VideoCompilationSettings = {
         var s = VideoCompilationSettings()
-        switch ProcessInfo.processInfo.environment["MM_ASPECT"] {
+        let env = ProcessInfo.processInfo.environment
+        switch env["MM_ASPECT"] {
         case "square":   s.orientation = .square
         case "portrait": s.orientation = .portrait
         case "landscape": s.orientation = .landscape
         default: break
         }
+        if env["MM_DATE"] == "1" { s.dateStamp = Date() }
         return s
     }()
     @State private var outputURL: URL? =
