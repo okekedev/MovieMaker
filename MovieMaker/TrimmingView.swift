@@ -19,7 +19,7 @@ struct TrimmingView: View {
     /// Which tool's sub-tab is currently expanded below the icon row. nil = collapsed.
     @State private var expandedTool: EditorTool?
 
-    enum EditorTool { case speed, zoom, title }
+    enum EditorTool { case speed, title }
 
     /// Display-oriented source dimensions (after preferredTransform).
     @State private var displaySourceSize: CGSize = .zero
@@ -203,8 +203,6 @@ struct TrimmingView: View {
                     )
                     toolIcon(icon: "speedometer", active: expandedTool == .speed, activeColor: .brandPrimary,
                              action: { expandedTool = expandedTool == .speed ? nil : .speed })
-                    toolIcon(icon: "plus.magnifyingglass", active: expandedTool == .zoom, activeColor: .brandPrimary,
-                             action: { expandedTool = expandedTool == .zoom ? nil : .zoom })
                     toolIcon(icon: "textformat",
                              active: expandedTool == .title || !mediaItem.titleText.isEmpty || !mediaItem.subtitleText.isEmpty,
                              activeColor: .brandPrimary,
@@ -238,13 +236,6 @@ struct TrimmingView: View {
                                         slowMoEndTime = CMTime(seconds: slowMoRightHandlePosition * duration.seconds, preferredTimescale: 600)
                                     }
                                 }
-                        }
-                    case .zoom:
-                        HStack(spacing: 8) {
-                            zoomPresetButton(label: "1×", zoom: nil)
-                            zoomPresetButton(label: "1.5×", zoom: 1.5)
-                            zoomPresetButton(label: "2×", zoom: 2.0)
-                            zoomPresetButton(label: "3×", zoom: 3.0)
                         }
                     case .title:
                         VStack(spacing: 8) {
