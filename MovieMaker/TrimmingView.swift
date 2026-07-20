@@ -216,11 +216,28 @@ struct TrimmingView: View {
                 Group {
                     switch expandedTool {
                     case .speed:
-                        HStack(spacing: 8) {
-                            speedChip("½×", rate: 0.5)
-                            speedChip("1×", rate: 1.0)
-                            speedChip("1½×", rate: 1.5)
-                            speedChip("2×", rate: 2.0)
+                        VStack(spacing: 12) {
+                            // Whole-clip speed.
+                            HStack(spacing: 8) {
+                                speedChip("½×", rate: 0.5)
+                                speedChip("1×", rate: 1.0)
+                                speedChip("1½×", rate: 1.5)
+                                speedChip("2×", rate: 2.0)
+                            }
+                            // Section slow-mo — toggling on reveals draggable
+                            // bars on the timeline to slow just part of the clip
+                            // (½×). Takes precedence over whole-clip speed.
+                            Toggle("Slow-mo a section", isOn: $slowMoEnabled.animation())
+                                .font(.system(size: 14, weight: .semibold))
+                                .tint(.brandPrimary)
+                                .onChange(of: slowMoEnabled) {
+                                    // Seed the section times so it applies even
+                                    // if the user never drags a handle.
+                                    if slowMoEnabled, duration.seconds > 0 {
+                                        slowMoStartTime = CMTime(seconds: slowMoLeftHandlePosition * duration.seconds, preferredTimescale: 600)
+                                        slowMoEndTime = CMTime(seconds: slowMoRightHandlePosition * duration.seconds, preferredTimescale: 600)
+                                    }
+                                }
                         }
                     case .zoom:
                         HStack(spacing: 8) {
@@ -718,9 +735,15 @@ struct TrimmingView: View {
         mediaItem.isMuted = pendingIsMuted
         mediaItem.playbackRate = pendingPlaybackRate
         mediaItem.cropRect = pendingCropRect
-        // Region-based slow-mo UI was removed; whole-clip speed replaces it.
-        // Preserve existing slow-mo state that may already be on the item
-        // (legacy) so we don't destroy it, but no new writes.
+        // Section slow-mo: commit the selected region so the compiler slows it
+        // (½×). Clear it when the toggle is off so it doesn't linger.
+        if slowMoEnabled {
+            mediaItem.slowMoStartTime = slowMoStartTime
+            mediaItem.slowMoEndTime = slowMoEndTime
+        } else {
+            mediaItem.slowMoStartTime = nil
+            mediaItem.slowMoEndTime = nil
+        }
     }
 
     private func performDone() {
