@@ -30,17 +30,6 @@ struct CompletionView: View {
                     .foregroundColor(.white)
             }
 
-            VStack(spacing: 12) {
-                Text("Video Created!")
-                    .font(.system(size: 34, weight: .bold))
-
-                Text("Your video has been saved to your photos.")
-                    .font(.system(size: 17))
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 30)
-            }
-
             Spacer()
 
             VStack(spacing: 14) {

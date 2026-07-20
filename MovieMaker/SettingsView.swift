@@ -35,17 +35,11 @@ struct SettingsView: View {
         VStack(spacing: 12) {
             Spacer()
 
-            // Header — the live preview was removed (it complicated the build
-            // and didn't render reliably); the screen is now just the options.
-            VStack(spacing: 6) {
-                Text("Ready to create")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(.brandPrimary)
-                Text("\(selectedMedia.count) item\(selectedMedia.count == 1 ? "" : "s") · adjust the options below")
-                    .font(.system(size: 14))
-                    .foregroundColor(.brandPrimary.opacity(0.6))
-            }
-            .padding(.bottom, 8)
+            // Header — the screen is just the options now (preview removed).
+            Text("Options")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(.brandPrimary)
+                .padding(.bottom, 8)
 
             // Tool icon row — each expands a sub-tab below (matches Trim view).
             VStack(spacing: 8) {
