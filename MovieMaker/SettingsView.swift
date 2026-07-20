@@ -23,7 +23,7 @@ struct SettingsView: View {
     @State private var expandedTool: EditorTool?
     @EnvironmentObject var storeManager: StoreManager
 
-    enum EditorTool { case aspect, music }
+    enum EditorTool { case aspect, music, date }
 
     private static let photoDurationOptions: [Double] = [2, 3, 5, 10]
 
@@ -34,12 +34,6 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 12) {
             Spacer()
-
-            // Header — the screen is just the options now (preview removed).
-            Text("Options")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(.brandPrimary)
-                .padding(.bottom, 8)
 
             // Tool icon row — each expands a sub-tab below (matches Trim view).
             VStack(spacing: 8) {
@@ -66,9 +60,11 @@ struct SettingsView: View {
                         toolIconBody(icon: "arrow.left.and.right.circle", active: settings.transition == .fade)
                     }.buttonStyle(.plain)
 
-                    // Direct toggle like Fade: on = today's date, off = nil.
+                    // Opens a date picker (defaults to today); trash in the
+                    // sub-tab clears it back to no date stamp.
                     Button(action: {
-                        settings.dateStamp = settings.dateStamp == nil ? Date() : nil
+                        if settings.dateStamp == nil { settings.dateStamp = Date() }
+                        toggleTool(.date)
                     }) {
                         toolIconBody(icon: "calendar", active: settings.dateStamp != nil)
                     }.buttonStyle(.plain)
@@ -85,6 +81,7 @@ struct SettingsView: View {
                             aspectChip(.portrait)
                         }
                     case .music: musicSubTab
+                    case .date: dateSubTab
                     case .none: EmptyView()
                     }
                 }
@@ -155,6 +152,32 @@ struct SettingsView: View {
         .cornerRadius(12)
     }
 
+    @ViewBuilder
+    private var dateSubTab: some View {
+        HStack(spacing: 10) {
+            DatePicker(
+                "",
+                selection: Binding(
+                    get: { settings.dateStamp ?? Date() },
+                    set: { settings.dateStamp = $0 }
+                ),
+                displayedComponents: .date
+            )
+            .labelsHidden()
+            Spacer()
+            Button(action: {
+                settings.dateStamp = nil
+                expandedTool = nil
+            }) {
+                Image(systemName: "trash")
+                    .foregroundColor(.red)
+            }.buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(Color.brandPrimary.opacity(0.08))
+        .cornerRadius(12)
+    }
+
 
     @ViewBuilder
     private var transitionSubTab: some View {
@@ -202,6 +225,15 @@ struct SettingsView: View {
 
     // MARK: - Chip / icon helpers
 
+    // Phone-shape glyph for each aspect: wide, square, tall.
+    private func aspectIcon(_ o: VideoOrientation) -> String {
+        switch o {
+        case .landscape: return "rectangle"
+        case .square:    return "square"
+        case .portrait:  return "rectangle.portrait"
+        }
+    }
+
     @ViewBuilder
     private func aspectChip(_ o: VideoOrientation) -> some View {
         let active = settings.orientation == o
@@ -209,11 +241,11 @@ struct SettingsView: View {
             settings.orientation = o
             expandedTool = nil
         }) {
-            Text(o.rawValue)
-                .font(.system(size: 14, weight: .semibold))
+            Image(systemName: aspectIcon(o))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(active ? .white : .brandPrimary)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
                 .background(
                     Group {
                         if active {
