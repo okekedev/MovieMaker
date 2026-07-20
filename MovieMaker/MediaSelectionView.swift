@@ -171,7 +171,7 @@ struct MediaSelectionView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "gift.fill")
                         .font(.system(size: 14))
-                    Text(storeManager.canSpinNow ? "Free video" : "Come back tomorrow")
+                    Text(storeManager.canSpinNow ? "Free Coins" : "Come back tomorrow")
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundColor(storeManager.canSpinNow ? .white : .brandPrimary.opacity(0.6))

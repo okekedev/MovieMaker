@@ -21,7 +21,7 @@ struct PhotoEditorView: View {
     /// Snapshot of pendingCropRect at drag start so mid-drag math is stable.
     @State private var dragBaseRect: CGRect?
 
-    enum PhotoTool { case duration, zoom, title }
+    enum PhotoTool { case duration, title }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -79,9 +79,6 @@ struct PhotoEditorView: View {
                     Button(action: { toggle(.duration) }) {
                         toolIconBody(icon: "clock", active: expandedTool == .duration)
                     }.buttonStyle(.plain)
-                    Button(action: { toggle(.zoom) }) {
-                        toolIconBody(icon: "plus.magnifyingglass", active: expandedTool == .zoom)
-                    }.buttonStyle(.plain)
                     Button(action: { toggle(.title) }) {
                         toolIconBody(icon: "textformat",
                                      active: expandedTool == .title || !mediaItem.titleText.isEmpty || !mediaItem.subtitleText.isEmpty)
@@ -95,13 +92,6 @@ struct PhotoEditorView: View {
                             ForEach(Self.durationOptions, id: \.self) { d in
                                 durationChip(d)
                             }
-                        }
-                    case .zoom:
-                        HStack(spacing: 8) {
-                            zoomChip("1×", zoom: nil)
-                            zoomChip("1.5×", zoom: 1.5)
-                            zoomChip("2×", zoom: 2.0)
-                            zoomChip("3×", zoom: 3.0)
                         }
                     case .title:
                         VStack(spacing: 8) {
