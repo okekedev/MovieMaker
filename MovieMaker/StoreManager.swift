@@ -37,11 +37,23 @@ class StoreManager: ObservableObject {
     @Published var lastSpinDate: Date?
     private let lastSpinKey = "moviemaker.lastSpinDate"
 
-    /// Daily spin rules — tuned so users win roughly every 2 days on average
-    /// (50% total win rate). Frames coins as a real "free video every couple
-    /// days" promise rather than a rare event.
+    /// When the user first spun — anchors the new-user window below. Set once.
+    @Published var firstSpinDate: Date?
+    private let firstSpinKey = "moviemaker.firstSpinDate"
+
+    /// New users are guaranteed to win for their first few days to build the
+    /// habit; after that the odds drop to the normal ~50% rate.
+    static let newUserWinDays = 3
+    var isInNewUserWindow: Bool {
+        guard let first = firstSpinDate else { return false }
+        return Date().timeIntervalSince(first) < Double(Self.newUserWinDays) * 86_400
+    }
+
+    /// Daily spin rules.
     ///   - First-ever spin: guaranteed win of 2 coins (seeds user to 3 total).
-    ///   - Subsequent spins:
+    ///   - First few days (newUserWinDays): always a win — mostly +1, 20% +2 —
+    ///     so new users reliably earn free videos and build the habit.
+    ///   - After that, odds drop to the normal ~50% total win rate:
     ///       1/8  (12.5%) → +2 coins  (jackpot)
     ///       1/2  (50%)   → +1 coin   (37.5% exclusive of jackpot band)
     ///       otherwise    → nothing (come back tomorrow)
@@ -68,17 +80,25 @@ class StoreManager: ObservableObject {
         guard canSpinNow else { return .lose }
 
         let firstEver = lastSpinDate == nil
+        // Anchor the new-user window on the very first spin.
+        if firstSpinDate == nil {
+            let d = Date()
+            firstSpinDate = d
+            UserDefaults.standard.set(d, forKey: firstSpinKey)
+        }
         let result: SpinResult
         if firstEver {
             // Guaranteed +2 seeds new users at 3 total coins.
             result = .win(2)
+        } else if isInNewUserWindow {
+            // First few days: always a win (mostly +1, occasional +2) so new
+            // users reliably earn free videos and build the habit.
+            result = Double.random(in: 0..<1) < 0.2 ? .win(2) : .win(1)
         } else {
             let r = Double.random(in: 0..<1)
             if r < Self.spinChance2Coins {
                 result = .win(2)
             } else if r < Self.spinChance1Coin {
-                // Note: uses the same [0..0.25) range, mutually exclusive with
-                // the 2-coin bucket above. Effective: 18.75% for +1.
                 result = .win(1)
             } else {
                 result = .lose
@@ -141,6 +161,7 @@ class StoreManager: ObservableObject {
         }
         // Restore last spin date (nil if never spun).
         lastSpinDate = ud.object(forKey: lastSpinKey) as? Date
+        firstSpinDate = ud.object(forKey: firstSpinKey) as? Date
 
         // Start listening for transaction updates
         updateListenerTask = listenForTransactions()

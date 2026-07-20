@@ -416,8 +416,6 @@ struct MediaGridItemView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(indexIndicator, alignment: .topTrailing)
                     .overlay(removeButton, alignment: .topLeading)
-                    .overlay(aspectLabel, alignment: .bottomLeading)
-                    .overlay(editIndicator, alignment: .bottomTrailing)
                     .shadow(color: Color.black.opacity(0.15), radius: 8, x: 0, y: 4)
             }
 
@@ -441,64 +439,6 @@ struct MediaGridItemView: View {
             return provider
         }
         .onDrop(of: [.text], delegate: MediaGridItemView.DropViewDelegate(destinationItem: item, selectedMedia: $selectedMedia))
-    }
-
-    /// Small aspect ratio label (e.g. "16:9", "9:16", "4:3") in the bottom-
-    /// left corner. Simplifies via GCD when possible.
-    @ViewBuilder
-    private var aspectLabel: some View {
-        Text(aspectRatioText(width: item.asset.pixelWidth, height: item.asset.pixelHeight))
-            .font(.system(size: 10, weight: .bold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color.black.opacity(0.65))
-            .clipShape(Capsule())
-            .padding(6)
-    }
-
-    /// Pencil edit indicator in bottom-right — visual affordance that the
-    /// tile is tappable to edit. Tint switches to brand-accent when a crop
-    /// is applied so the two states are visible in one glyph.
-    @ViewBuilder
-    private var editIndicator: some View {
-        let hasCrop = item.cropRect != nil
-        Image(systemName: "square.and.pencil")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(width: 28, height: 28)
-            .background(Circle().fill(hasCrop ? Color.brandAccent : Color.black.opacity(0.65)))
-            .padding(6)
-    }
-
-    /// Snap to the nearest common aspect ratio; fall back to a fuzzy label
-    /// like "~3:2" if the source is far off any standard.
-    private func aspectRatioText(width: Int, height: Int) -> String {
-        guard width > 0, height > 0 else { return "?" }
-        let ratio = Double(width) / Double(height)
-        let common: [(label: String, value: Double)] = [
-            ("16:9", 16.0/9),   ("9:16", 9.0/16),
-            ("4:3",  4.0/3),    ("3:4",  3.0/4),
-            ("3:2",  3.0/2),    ("2:3",  2.0/3),
-            ("1:1",  1.0),
-            ("21:9", 21.0/9),   ("9:21", 9.0/21),
-            ("5:4",  5.0/4),    ("4:5",  4.0/5),
-        ]
-        let tolerance = 0.02
-        if let match = common.min(by: { abs($0.value - ratio) < abs($1.value - ratio) }),
-           abs(match.value - ratio) <= tolerance {
-            return match.label
-        }
-        // No standard match — show simplified via GCD, but cap to 3 digits each.
-        var a = width, b = height
-        while b != 0 { (a, b) = (b, a % b) }
-        let g = max(1, a)
-        let simpW = width / g, simpH = height / g
-        if simpW < 100 && simpH < 100 {
-            return "\(simpW):\(simpH)"
-        }
-        // Fall back to a decimal approximation for very unusual ratios.
-        return String(format: "%.2f:1", ratio)
     }
 
     private var removeButton: some View {
