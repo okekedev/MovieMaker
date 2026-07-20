@@ -109,3 +109,6 @@ GoogleService-Info.plist
 # Backup files
 *.backup
 *.bak
+
+# Generated App Store screenshots (regenerate via promo/build/render.js)
+promo/appstore/

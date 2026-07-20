@@ -1,6 +1,7 @@
-v2.7 makes building a highlight reel simpler and faster.
+What's new in 2.8:
 
-• Redesigned settings preview — see your combined movie with the aspect ratio, music, and transitions applied before you export.
-• Per-clip titles and subtitles you can add and style right on each photo or video.
-• Tightened paywall — clearer coin balance, no fluff, faster path to the export you actually came for.
-• A friendly review prompt after your third export, so you can tell the App Store what you think without hunting for the button.
+• Slow-mo is back — drag the handles to slow just the moment you want.
+• Simpler setup — pick one aspect ratio for the whole movie with a tap.
+• Photos and videos now fit your chosen shape instead of getting cropped.
+• A cleaner photo grid and a faster path from pick to export.
+• Extra free coins to help new users make their first movie.
