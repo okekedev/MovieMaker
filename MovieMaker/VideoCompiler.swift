@@ -554,15 +554,15 @@ class VideoCompiler {
         assetWriter.startWriting()
         assetWriter.startSession(atSourceTime: .zero)
 
-        // Aspect-FILL the photo into the target frame. Any excess bleeds off
-        // the edges — we prefer edge-crop over letterboxing so every clip fills
-        // the frame consistently.
+        // Aspect-FIT the photo into the target frame — the whole photo shows
+        // inside the frame with black letterbox/pillarbox around it, rather
+        // than cropping to fill. Matches the video transform.
         let composited = UIGraphicsImageRenderer(size: size).image { _ in
             UIColor.black.setFill()
             UIRectFill(CGRect(origin: .zero, size: size))
             let imgSize = image.size
             guard imgSize.width > 0, imgSize.height > 0 else { return }
-            let scale = max(size.width / imgSize.width, size.height / imgSize.height)
+            let scale = min(size.width / imgSize.width, size.height / imgSize.height)
             let drawSize = CGSize(width: imgSize.width * scale, height: imgSize.height * scale)
             let drawOrigin = CGPoint(
                 x: (size.width - drawSize.width) / 2,
@@ -646,11 +646,12 @@ class VideoCompiler {
             return transform
         }
 
-        // Aspect-FILL the video into the target size. Every clip fills the
-        // frame; excess bleeds off. Consistent with photo pre-compositing.
+        // Aspect-FIT the video into the target size — scale so the whole clip
+        // is visible inside the frame and letterbox/pillarbox the excess,
+        // rather than cropping to fill. Matches the photo pre-compositing.
         let scaleWidth = targetSize.width / actualWidth
         let scaleHeight = targetSize.height / actualHeight
-        let scale = max(scaleWidth, scaleHeight)
+        let scale = min(scaleWidth, scaleHeight)
 
         // Prevent invalid scale values
         guard scale > 0 && !scale.isNaN && !scale.isInfinite else {
