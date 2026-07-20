@@ -214,28 +214,13 @@ struct TrimmingView: View {
                 Group {
                     switch expandedTool {
                     case .speed:
-                        VStack(spacing: 12) {
-                            // Whole-clip speed.
-                            HStack(spacing: 8) {
-                                speedChip("½×", rate: 0.5)
-                                speedChip("1×", rate: 1.0)
-                                speedChip("1½×", rate: 1.5)
-                                speedChip("2×", rate: 2.0)
-                            }
-                            // Section slow-mo — toggling on reveals draggable
-                            // bars on the timeline to slow just part of the clip
-                            // (½×). Takes precedence over whole-clip speed.
-                            Toggle("Slow-mo a section", isOn: $slowMoEnabled.animation())
-                                .font(.system(size: 14, weight: .semibold))
-                                .tint(.brandPrimary)
-                                .onChange(of: slowMoEnabled) {
-                                    // Seed the section times so it applies even
-                                    // if the user never drags a handle.
-                                    if slowMoEnabled, duration.seconds > 0 {
-                                        slowMoStartTime = CMTime(seconds: slowMoLeftHandlePosition * duration.seconds, preferredTimescale: 600)
-                                        slowMoEndTime = CMTime(seconds: slowMoRightHandlePosition * duration.seconds, preferredTimescale: 600)
-                                    }
-                                }
+                        // Picking ½× (slow-mo) auto-reveals the section bars on
+                        // the timeline; 1× / 1½× / 2× are whole-clip speeds.
+                        HStack(spacing: 8) {
+                            speedChip("½×", rate: 0.5)
+                            speedChip("1×", rate: 1.0)
+                            speedChip("1½×", rate: 1.5)
+                            speedChip("2×", rate: 2.0)
                         }
                     case .title:
                         VStack(spacing: 8) {
@@ -331,7 +316,18 @@ struct TrimmingView: View {
         let active = abs(pendingPlaybackRate - rate) < 0.01
         Button(action: {
             pendingPlaybackRate = rate
-            expandedTool = nil
+            // A slow-mo speed (< 1×) auto-reveals the section bars on the
+            // timeline so you can slow just part of the clip — no separate
+            // toggle. Normal/fast speeds hide them (whole-clip speed).
+            if rate < 1.0 {
+                if !slowMoEnabled, duration.seconds > 0 {
+                    slowMoStartTime = CMTime(seconds: slowMoLeftHandlePosition * duration.seconds, preferredTimescale: 600)
+                    slowMoEndTime = CMTime(seconds: slowMoRightHandlePosition * duration.seconds, preferredTimescale: 600)
+                }
+                slowMoEnabled = true
+            } else {
+                slowMoEnabled = false
+            }
         }) {
             Text(label)
                 .font(.system(size: 14.scaled, weight: .semibold))
