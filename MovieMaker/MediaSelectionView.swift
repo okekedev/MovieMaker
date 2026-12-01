@@ -36,7 +36,8 @@ struct MediaSelectionView: View {
                 AppConfigurationView(isPresented: $showingSettings)
             }
 
-            // Secret Pro unlock - only visible on empty state
+            // Secret Pro unlock - debug builds only, so App Store users can't unlock Pro for free
+            #if DEBUG
             if selectedMedia.isEmpty {
                 VStack {
                     Spacer()
@@ -53,6 +54,7 @@ struct MediaSelectionView: View {
                     }
                 }
             }
+            #endif
         }
         .sheet(isPresented: $showingPicker) {
             PhotoPicker(selectedMedia: $selectedMedia, storeManager: storeManager, showPaywall: $showingPaywall)
