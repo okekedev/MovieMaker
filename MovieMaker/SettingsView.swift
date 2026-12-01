@@ -17,7 +17,6 @@ struct SettingsView: View {
 
     @State private var showingWarning = false
     @State private var warningMessage = ""
-    @State private var showingPaywall = false
     @State private var showingMusicPicker = false
     @State private var selectedMusicTitle: String = NSLocalizedString("None", comment: "Music picker: no track selected")
     @State private var expandedTool: EditorTool?
@@ -107,10 +106,6 @@ struct SettingsView: View {
             Button("Create Anyway") { onCreate() }
         } message: {
             Text(warningMessage)
-        }
-        .fullScreenCover(isPresented: $showingPaywall) {
-            PaywallView()
-                .environmentObject(storeManager)
         }
         .sheet(isPresented: $showingMusicPicker) {
             DocumentPicker(
@@ -295,10 +290,8 @@ struct SettingsView: View {
     // MARK: - Create action
 
     private func checkAndCreate() {
-        if !storeManager.canStartExport {
-            showingPaywall = true
-            return
-        }
+        // No paywall here: everyone can build and render their reel. The
+        // paywall shows on Save, after the reel is rendered (VideoCreationView).
         let longVideos = selectedMedia.filter { $0.asset.mediaType == .video && $0.asset.duration > 300 }
         if !longVideos.isEmpty {
             showingWarning = true

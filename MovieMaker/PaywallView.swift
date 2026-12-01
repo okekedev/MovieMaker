@@ -2,18 +2,26 @@
 //  PaywallView.swift
 //  Channel Link
 //
-//  Buy sheet — grants coins (consumable IAPs) or unlimited exports (subscription).
+//  Pro paywall — one offer (unlimited exports), billed monthly or yearly.
+//  Coins are no longer sold; leftover balances still work.
 //
 
 import SwiftUI
 import StoreKit
 
 struct PaywallView: View {
+    /// True when shown at the moment of value: a finished reel is waiting to
+    /// be saved to Photos.
+    var reelReady: Bool = false
+
     @EnvironmentObject var storeManager: StoreManager
     @Environment(\.dismiss) var dismiss
     @State private var showProductLoadError = false
     @State private var showPurchaseError = false
     @State private var purchaseErrorMessage = ""
+    /// Yearly is preselected; monthly is one tap away.
+    @State private var selectedProductID = StoreManager.yearlySubscriptionID
+    @State private var trialEligible = false
 
     var body: some View {
         ZStack {
@@ -25,18 +33,17 @@ struct PaywallView: View {
             .ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 28.scaled) {
+                VStack(spacing: 24.scaled) {
                     Spacer().frame(height: 24.scaled)
 
-                    // Balance / hero — coins are the monetization; features are free.
-                    balanceHero
+                    hero
 
-                    // Products
+                    // One offer: Pro, billed monthly or yearly.
                     if storeManager.products.isEmpty {
                         productLoadingState
                     } else {
-                        coinsSection
-                        subscriptionSection
+                        planSection
+                        purchaseButton
                     }
 
                     // Restore + legal
@@ -54,6 +61,14 @@ struct PaywallView: View {
                 .iPadReadableWidth()
             }
         }
+        .task(id: storeManager.products.count) {
+            // Only promise the trial to people Apple will actually give it to.
+            if let sub = storeManager.product(id: StoreManager.yearlySubscriptionID)?.subscription {
+                trialEligible = await sub.isEligibleForIntroOffer
+            } else {
+                trialEligible = false
+            }
+        }
         .alert("Purchase Error", isPresented: $showPurchaseError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -63,84 +78,98 @@ struct PaywallView: View {
 
     // MARK: - Sections
 
-    private var balanceHero: some View {
-        VStack(spacing: 14.scaled) {
-            GoldCoin(size: 56.scaled)
-
-            Text(storeManager.isPro ? "Unlimited Videos" : "Get More Videos")
-                .font(.system(size: 30.scaled, weight: .bold))
+    private var hero: some View {
+        VStack(spacing: 12.scaled) {
+            Image(systemName: "crown.fill")
+                .font(.system(size: 44.scaled, weight: .semibold))
                 .foregroundColor(.white)
 
-            if !storeManager.isPro {
+            Text(reelReady ? "Your reel is ready" : "Movie Maker Pro")
+                .font(.system(size: 30.scaled, weight: .bold))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+
+            Text(reelReady
+                 ? "Go Pro to save it to Photos and make unlimited videos."
+                 : "Unlimited video exports. Every feature included.")
+                .font(.system(size: 16.scaled))
+                .foregroundColor(.white.opacity(0.9))
+                .multilineTextAlignment(.center)
+
+            if !storeManager.isPro && storeManager.hasFreeExport {
+                Text("Your first export is free. No purchase needed.")
+                    .font(.system(size: 13.scaled, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12.scaled)
+                    .padding(.vertical, 6.scaled)
+                    .background(Color.white.opacity(0.2))
+                    .clipShape(Capsule())
+            } else if !storeManager.isPro && storeManager.coinBalance > 0 {
+                // Legacy coins still work until they run out.
                 HStack(spacing: 6.scaled) {
-                    Text("You have")
+                    Text("You still have")
                     Text("\(storeManager.coinBalance)")
                         .fontWeight(.bold)
                     GoldCoin(size: 18.scaled)
                     Text(storeManager.coinBalance == 1 ? "coin" : "coins")
                 }
-                .font(.system(size: 16.scaled))
+                .font(.system(size: 14.scaled))
                 .foregroundColor(.white.opacity(0.9))
-
-                Text("Spin daily for a free video — win every 2 days on average.")
-                    .font(.system(size: 13.scaled))
-                    .foregroundColor(.white.opacity(0.75))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24.scaled)
-                    .padding(.top, 4.scaled)
             }
         }
     }
 
-    private var coinsSection: some View {
-        VStack(alignment: .leading, spacing: 10.scaled) {
-            Text("Buy coins")
-                .font(.system(size: 16.scaled, weight: .semibold))
-                .foregroundColor(.white)
-
-            if let coins5 = storeManager.product(id: StoreManager.coins5ID) {
-                CoinTierRow(
-                    coins: 5,
-                    price: coins5.displayPrice,
-                    tag: nil,
-                    action: { purchase(coins5) }
-                )
-            }
-            if let coins15 = storeManager.product(id: StoreManager.coins15ID) {
-                CoinTierRow(
-                    coins: 15,
-                    price: coins15.displayPrice,
-                    tag: "Best value",
-                    action: { purchase(coins15) }
-                )
-            }
-        }
-    }
-
-    private var subscriptionSection: some View {
+    private var planSection: some View {
         let monthly = storeManager.product(id: StoreManager.monthlySubscriptionID)
         let yearly = storeManager.product(id: StoreManager.yearlySubscriptionID)
-        return VStack(alignment: .leading, spacing: 10.scaled) {
-            Text("Or go unlimited")
-                .font(.system(size: 16.scaled, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.top, 4.scaled)
-
-            if let monthly {
-                SubTierRow(
-                    title: "Monthly",
-                    priceLine: "\(monthly.displayPrice) / month",
-                    trailingBadge: nil,                       // baseline — no savings badge
-                    action: { purchase(monthly) }
+        return VStack(spacing: 10.scaled) {
+            if let yearly {
+                PlanRow(
+                    title: "Yearly",
+                    price: yearly.displayPrice,
+                    period: "/ year",
+                    detail: yearlyTrialDetail(yearly),
+                    badge: yearlySavingsBadge(monthly: monthly, yearly: yearly),
+                    isSelected: selectedProductID == yearly.id,
+                    action: { selectedProductID = yearly.id }
                 )
             }
-            if let yearly {
-                SubTierRow(
-                    title: "Yearly",
-                    priceLine: "\(yearly.displayPrice) / year",
-                    trailingBadge: yearlySavingsBadge(monthly: monthly, yearly: yearly),
-                    action: { purchase(yearly) }
+            if let monthly {
+                PlanRow(
+                    title: "Monthly",
+                    price: monthly.displayPrice,
+                    period: "/ month",
+                    detail: nil,
+                    badge: nil,
+                    isSelected: selectedProductID == monthly.id,
+                    action: { selectedProductID = monthly.id }
                 )
+            }
+        }
+    }
+
+    private var purchaseButton: some View {
+        let selected = storeManager.product(id: selectedProductID)
+        return VStack(spacing: 8.scaled) {
+            Button(action: {
+                if let selected { purchase(selected) }
+            }) {
+                Text("Continue")
+                    .font(.system(size: 18.scaled, weight: .bold))
+                    .foregroundColor(.brandPrimary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16.scaled)
+                    .background(Color.white)
+                    .cornerRadius(14)
+            }
+            .buttonStyle(.plain)
+            .disabled(selected == nil || storeManager.isLoading)
+
+            if let selected {
+                Text(billingTerms(for: selected))
+                    .font(.system(size: 12.scaled))
+                    .foregroundColor(.white.opacity(0.8))
+                    .multilineTextAlignment(.center)
             }
         }
     }
@@ -154,6 +183,22 @@ struct PaywallView: View {
         guard annual > 0, yr < annual else { return nil }
         let pct = Int((((annual - yr) / annual) * 100).rounded())
         return pct > 0 ? "Save \(pct)%" : nil
+    }
+
+    /// Secondary line under the yearly price — only when a trial will apply.
+    private func yearlyTrialDetail(_ yearly: Product) -> String? {
+        guard trialEligible, let trial = introOfferBadge(for: yearly) else { return nil }
+        return "Includes \(trial)"
+    }
+
+    /// What the user will be charged, stated plainly under the button.
+    private func billingTerms(for product: Product) -> String {
+        let isYearly = product.id == StoreManager.yearlySubscriptionID
+        let period = isYearly ? "year" : "month"
+        if isYearly, trialEligible, let trial = introOfferBadge(for: product) {
+            return "\(trial), then \(product.displayPrice) per \(period). Renews automatically until canceled. Cancel anytime in Settings."
+        }
+        return "\(product.displayPrice) per \(period). Renews automatically until canceled. Cancel anytime in Settings."
     }
 
     private var restoreAndLegal: some View {
@@ -232,18 +277,6 @@ struct PaywallView: View {
         }
     }
 
-    /// Per-coin price string using the product's own locale/currency.
-    private func perCoinCopy(product: Product, coins: Int) -> String {
-        let unit = product.price / Decimal(coins)
-        let fmt = NumberFormatter()
-        fmt.numberStyle = .currency
-        fmt.locale = product.priceFormatStyle.locale
-        if let s = fmt.string(from: unit as NSNumber) {
-            return "\(s) each"
-        }
-        return ""
-    }
-
     /// If the subscription has an introductory offer (free trial), surface it as a badge.
     private func introOfferBadge(for product: Product) -> String? {
         guard let sub = product.subscription, let offer = sub.introductoryOffer else { return nil }
@@ -278,73 +311,61 @@ struct FeatureRow: View {
     }
 }
 
-// MARK: - Coin tier row
-struct CoinTierRow: View {
-    let coins: Int
-    let price: String
-    let tag: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8.scaled) {
-                Text("\(coins) coins")
-                    .font(.system(size: 16.scaled, weight: .semibold))
-                    .foregroundColor(.brandPrimary)
-                if let tag {
-                    Text(tag)
-                        .font(.system(size: 10.scaled, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 6.scaled)
-                        .padding(.vertical, 2.scaled)
-                        .background(Color.brandSecondary)
-                        .cornerRadius(4)
-                }
-                Spacer()
-                Text(price)
-                    .font(.system(size: 16.scaled, weight: .bold))
-                    .foregroundColor(.brandPrimary)
-            }
-            .padding(14.scaled)
-            .background(Color.white)
-            .cornerRadius(12)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Subscription tier row
-struct SubTierRow: View {
+// MARK: - Plan row
+struct PlanRow: View {
     let title: String
-    let priceLine: String
-    let trailingBadge: String?
+    let price: String
+    let period: String
+    let detail: String?
+    let badge: String?
+    let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12.scaled) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22.scaled))
+                    .foregroundColor(isSelected ? .brandSecondary : .gray)
                 VStack(alignment: .leading, spacing: 2.scaled) {
-                    Text(title)
-                        .font(.system(size: 16.scaled, weight: .semibold))
-                        .foregroundColor(.brandPrimary)
-                    Text(priceLine)
-                        .font(.system(size: 13.scaled))
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 8.scaled) {
+                        Text(title)
+                            .font(.system(size: 15.scaled, weight: .semibold))
+                            .foregroundColor(.brandPrimary)
+                        if let badge {
+                            Text(badge)
+                                .font(.system(size: 11.scaled, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 8.scaled)
+                                .padding(.vertical, 3.scaled)
+                                .background(Color.brandSecondary)
+                                .cornerRadius(6)
+                        }
+                    }
+                    // The billed amount is the most prominent price on the row.
+                    HStack(alignment: .firstTextBaseline, spacing: 4.scaled) {
+                        Text(price)
+                            .font(.system(size: 24.scaled, weight: .bold))
+                            .foregroundColor(.brandPrimary)
+                        Text(period)
+                            .font(.system(size: 14.scaled))
+                            .foregroundColor(.gray)
+                    }
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: 13.scaled))
+                            .foregroundColor(.gray)
+                    }
                 }
                 Spacer()
-                if let trailingBadge {
-                    Text(trailingBadge)
-                        .font(.system(size: 11.scaled, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 8.scaled)
-                        .padding(.vertical, 4.scaled)
-                        .background(Color.brandSecondary)
-                        .cornerRadius(6)
-                }
             }
             .padding(14.scaled)
             .background(Color.white)
             .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isSelected ? Color.brandSecondary : Color.clear, lineWidth: 3)
+            )
         }
         .buttonStyle(.plain)
     }

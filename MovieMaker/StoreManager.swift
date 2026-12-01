@@ -19,15 +19,21 @@ class StoreManager: ObservableObject {
     @Published var isPro: Bool = false
     @Published var isLoading: Bool = false
     @Published var products: [Product] = []
-    /// Coin balance. 1 coin = 1 export. New users get `initialFreeCoins` free;
-    /// buy more via consumable IAP or go unlimited via subscription.
+    /// Legacy coin balance. 1 coin = 1 export. Coins are no longer sold or
+    /// granted to new installs, but anyone who already holds coins keeps
+    /// spending them on exports until they run out.
     @Published var coinBalance: Int = 0
 
+    /// True until a free user saves their first video. New installs get one
+    /// free export; after that, saving a video needs Pro (or leftover coins).
+    @Published var hasFreeExport: Bool = false
+
     // MARK: - Free tier config
-    /// Coins granted on first launch — the trial the user gets before any paywall.
-    /// User starts with 1; the first-ever Daily Spin is guaranteed +2 to seed them at 3.
+    /// Coins the pre-v2.4 migration seeded. Only used to migrate v2.3 installs;
+    /// new installs get `hasFreeExport` instead of coins.
     static let initialFreeCoins = 1
     private let coinBalanceKey = "moviemaker.coinBalance"
+    private let firstFreeExportUsedKey = "moviemaker.firstFreeExportUsed"
     private let coinsInitializedKey = "moviemaker.coinsInitialized"
     // Legacy key from v2.3 (used-count model). Migrated on first launch of v2.4.
     private let legacyFreeExportsUsedKey = "moviemaker.freeExportsUsed"
@@ -116,9 +122,9 @@ class StoreManager: ObservableObject {
         return result
     }
 
-    /// Whether the user can start a new export right now without hitting the paywall.
+    /// Whether the user can save a finished video right now without hitting the paywall.
     var canStartExport: Bool {
-        isPro || coinBalance > 0
+        isPro || hasFreeExport || coinBalance > 0
     }
 
     // MARK: - Product IDs
@@ -130,8 +136,12 @@ class StoreManager: ObservableObject {
     static let coins15ID             = "com.christianokeke.moviemaker.coins.15"
 
     static let subscriptionIDs = [monthlySubscriptionID, yearlySubscriptionID]
+    /// Coin packs are no longer sold, but their IDs stay so late-arriving or
+    /// re-delivered coin transactions are still credited.
     static let consumableIDs   = [coins5ID, coins15ID]
     static let allProductIDs   = subscriptionIDs + consumableIDs
+    /// Products the paywall offers: Pro only, yearly first.
+    static let sellableProductIDs = [yearlySubscriptionID, monthlySubscriptionID]
 
     /// How many coins a consumable product grants when purchased.
     static func coinsForProduct(_ id: String) -> Int {
@@ -147,18 +157,31 @@ class StoreManager: ObservableObject {
 
     // MARK: - Initialization
     init() {
-        // First-launch bootstrap: either initialize with the free trial coins
-        // or migrate from the v2.3 "freeExportsUsed" counter.
+        // First-launch bootstrap:
+        //   - existing coin install: keep the stored balance; they already had
+        //     their starter coin, so no extra free export.
+        //   - v2.3 install: migrate the "freeExportsUsed" counter into coins.
+        //   - brand-new install: no coins, one free export.
         let ud = UserDefaults.standard
         if ud.bool(forKey: coinsInitializedKey) {
             coinBalance = ud.integer(forKey: coinBalanceKey)
-        } else {
+            if ud.object(forKey: firstFreeExportUsedKey) == nil {
+                ud.set(true, forKey: firstFreeExportUsedKey)
+            }
+        } else if ud.object(forKey: legacyFreeExportsUsedKey) != nil {
             let migrated = max(0, Self.initialFreeCoins - ud.integer(forKey: legacyFreeExportsUsedKey))
             coinBalance = migrated
             ud.set(coinBalance, forKey: coinBalanceKey)
             ud.set(true, forKey: coinsInitializedKey)
             ud.removeObject(forKey: legacyFreeExportsUsedKey)
+            ud.set(true, forKey: firstFreeExportUsedKey)
+        } else {
+            coinBalance = 0
+            ud.set(coinBalance, forKey: coinBalanceKey)
+            ud.set(true, forKey: coinsInitializedKey)
+            ud.set(false, forKey: firstFreeExportUsedKey)
         }
+        hasFreeExport = !ud.bool(forKey: firstFreeExportUsedKey)
         // Restore last spin date (nil if never spun).
         lastSpinDate = ud.object(forKey: lastSpinKey) as? Date
         firstSpinDate = ud.object(forKey: firstSpinKey) as? Date
@@ -173,14 +196,20 @@ class StoreManager: ObservableObject {
     }
 
     /// Called by the export flow after a video is successfully saved to Photos.
-    /// No-op for Pro users — subscription bypasses the coin check entirely.
+    /// No-op for Pro users. Otherwise uses the free first export, then any
+    /// leftover coins.
     func recordExport() {
         guard !isPro else { return }
+        if hasFreeExport {
+            hasFreeExport = false
+            UserDefaults.standard.set(true, forKey: firstFreeExportUsedKey)
+            return
+        }
         coinBalance = max(0, coinBalance - 1)
         UserDefaults.standard.set(coinBalance, forKey: coinBalanceKey)
     }
 
-    /// Credit coins from a completed consumable purchase.
+    /// Credit coins from a completed consumable purchase (legacy) or a daily spin.
     func addCoins(_ n: Int) {
         guard n > 0 else { return }
         coinBalance += n
@@ -197,12 +226,11 @@ class StoreManager: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let loadedProducts = try await Product.products(for: Self.allProductIDs)
+            let loadedProducts = try await Product.products(for: Self.sellableProductIDs)
 
             DispatchQueue.main.async {
-                // Sort so the paywall UI can rely on a stable order:
-                // consumables first (cheap → expensive), then subs (monthly → yearly).
-                let order = Self.consumableIDs + Self.subscriptionIDs
+                // Sort so the paywall UI can rely on a stable order (yearly → monthly).
+                let order = Self.sellableProductIDs
                 self.products = loadedProducts.sorted { a, b in
                     (order.firstIndex(of: a.id) ?? 99) < (order.firstIndex(of: b.id) ?? 99)
                 }

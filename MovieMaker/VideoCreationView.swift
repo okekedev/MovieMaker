@@ -1,9 +1,12 @@
 import SwiftUI
+import AVFoundation
 
 struct VideoCreationView: View {
     let selectedMedia: [MediaItem]
     let settings: VideoCompilationSettings // Add settings
     let onComplete: (URL) -> Void
+    /// Leaves the rendered-reel preview and returns to the editor, edits intact.
+    let onBackToEditing: () -> Void
 
     @EnvironmentObject var storeManager: StoreManager
     @State private var progress: Double = 0
@@ -12,7 +15,50 @@ struct VideoCreationView: View {
     @State private var errorMessage = ""
     @Environment(\.scenePhase) private var scenePhase
 
+    /// Set when a free user who has used their free export finishes rendering:
+    /// they can watch the reel, and Save shows the paywall.
+    @State private var pendingReelURL: URL?
+    @State private var previewPlayer: AVPlayer?
+    @State private var showingPaywall = false
+
     var body: some View {
+        ZStack {
+            if pendingReelURL != nil {
+                reelPreview
+            } else {
+                creationProgress
+            }
+        }
+        .onAppear {
+            NotificationManager.shared.requestAuthorization()
+
+            // Keep screen awake during video creation
+            UIApplication.shared.isIdleTimerDisabled = true
+
+            startCreation()
+        }
+        .onDisappear {
+            // Re-enable screen auto-lock
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .alert("Error", isPresented: $showingError) {
+            Button("OK") {
+                // No action needed, as there's no onError closure anymore
+            }
+        } message: {
+            Text(errorMessage)
+        }
+        .fullScreenCover(isPresented: $showingPaywall) {
+            PaywallView(reelReady: true)
+                .environmentObject(storeManager)
+        }
+        .onChange(of: storeManager.isPro) {
+            // Bought or restored Pro from the paywall: save the reel they watched.
+            if storeManager.canStartExport { savePendingReel() }
+        }
+    }
+
+    private var creationProgress: some View {
         VStack(spacing: 30) {
             Spacer()
 
@@ -76,25 +122,67 @@ struct VideoCreationView: View {
             Spacer()
         }
         .padding()
-        .onAppear {
-            NotificationManager.shared.requestAuthorization()
+    }
 
-            // Keep screen awake during video creation
-            UIApplication.shared.isIdleTimerDisabled = true
+    /// Rendered reel, not yet saved. Save is where the paywall lives.
+    private var reelPreview: some View {
+        VStack(spacing: 18) {
+            Spacer()
 
-            startCreation()
-        }
-        .onDisappear {
-            // Re-enable screen auto-lock
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
-        .alert("Error", isPresented: $showingError) {
-            Button("OK") {
-                // No action needed, as there's no onError closure anymore
+            if let previewPlayer {
+                VideoPlayerView(player: previewPlayer)
+                    .aspectRatio(settings.orientation.size.width / settings.orientation.size.height, contentMode: .fit)
+                    .cornerRadius(16)
+                    .shadow(color: Color.black.opacity(0.15), radius: 8, x: 0, y: 4)
             }
-        } message: {
-            Text(errorMessage)
+
+            Text("Your reel is ready")
+                .font(.title2)
+                .fontWeight(.semibold)
+
+            Spacer()
+
+            Button(action: {
+                if storeManager.canStartExport {
+                    savePendingReel()
+                } else {
+                    showingPaywall = true
+                }
+            }) {
+                Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(
+                        LinearGradient(
+                            colors: Color.brandGradient,
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .cornerRadius(12)
+                    .shadow(color: Color.brandSecondary.opacity(0.5), radius: 15, x: 0, y: 8)
+            }
+
+            Button(action: {
+                previewPlayer?.pause()
+                onBackToEditing()
+            }) {
+                Text("Back to Editing")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+            }
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 40)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+        .padding()
     }
 
     private func startCreation() {
@@ -119,13 +207,39 @@ struct VideoCreationView: View {
             completion: { result in
                 switch result {
                 case .success(let url):
-                    saveToPhotoLibrary(url: url)
+                    DispatchQueue.main.async {
+                        // Pro, the free first export, or leftover coins save
+                        // straight away. Otherwise show the reel and ask on Save.
+                        if storeManager.canStartExport {
+                            saveToPhotoLibrary(url: url)
+                        } else {
+                            showReelPreview(url)
+                        }
+                    }
 
                 case .failure(let error):
                     showError(error.localizedDescription)
                 }
             }
         )
+    }
+
+    private func showReelPreview(_ url: URL) {
+        progress = 1.0
+        previewPlayer = AVPlayer(url: url)
+        pendingReelURL = url
+
+        if scenePhase == .background {
+            NotificationManager.shared.sendReelReadyNotification()
+        }
+    }
+
+    private func savePendingReel() {
+        guard let url = pendingReelURL else { return }
+        previewPlayer?.pause()
+        previewPlayer = nil
+        pendingReelURL = nil
+        saveToPhotoLibrary(url: url)
     }
 
     private func saveToPhotoLibrary(url: URL) {
@@ -140,8 +254,8 @@ struct VideoCreationView: View {
 
                 switch result {
                 case .success:
-                    // Count this against the free tier. StoreManager is a no-op
-                    // for Pro users, so this is safe to call unconditionally.
+                    // Use up the free first export (or a leftover coin). StoreManager
+                    // is a no-op for Pro users, so this is safe to call unconditionally.
                     storeManager.recordExport()
 
                     // Ask for an App Store review on the 3rd successful export,

@@ -43,4 +43,24 @@ class NotificationManager {
             }
         }
     }
+
+    /// Rendered but not saved yet (free export used, no Pro): invite them back to watch it.
+    func sendReelReadyNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = NSLocalizedString("Your reel is ready!", comment: "Push notification title when a reel is rendered but not yet saved")
+        content.body = NSLocalizedString("Open Movie Maker to watch it and save it.", comment: "Push notification body when a reel is rendered but not yet saved")
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: UUID().uuidString,
+            content: content,
+            trigger: nil // Send immediately
+        )
+
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error {
+                print("❌ Failed to send notification: \(error)")
+            }
+        }
+    }
 }

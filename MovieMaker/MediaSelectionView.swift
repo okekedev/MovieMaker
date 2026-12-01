@@ -12,7 +12,6 @@ struct MediaSelectionView: View {
     // `simctl privacy <UDID> grant photos <bundle.id>` so no permission alert races the sheet.
     @State private var showingPicker = ProcessInfo.processInfo.environment["MM_SHOW_PICKER"] == "1"
     @State private var showingPaywall = false
-    @State private var showingDailySpin = false
     @State private var showingPermissionAlert = false
     @State private var showingSettings = false
     @State private var selectedMediaItemForTrimming: MediaItem?
@@ -60,10 +59,6 @@ struct MediaSelectionView: View {
         }
         .fullScreenCover(isPresented: $showingPaywall) {
             PaywallView()
-                .environmentObject(storeManager)
-        }
-        .sheet(isPresented: $showingDailySpin) {
-            DailySpinView()
                 .environmentObject(storeManager)
         }
         .fullScreenCover(item: $selectedMediaItemForTrimming) { item in
@@ -148,9 +143,9 @@ struct MediaSelectionView: View {
     @ViewBuilder
     private var headerView: some View {
         HStack(spacing: 10) {
-            // Coin balance — real GoldCoin visual, tap opens the paywall
-            // to buy more.
-            Button(action: { showingPaywall = true }) {
+            // Leftover coin balance — coins are no longer sold or handed out,
+            // so this only shows for people who still have some to spend.
+            if !storeManager.isPro && storeManager.coinBalance > 0 {
                 HStack(spacing: 6) {
                     GoldCoin(size: 20)
                     Text("\(storeManager.coinBalance)")
@@ -162,37 +157,30 @@ struct MediaSelectionView: View {
                 .background(Color.brandSecondary.opacity(0.6))
                 .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
 
             Spacer()
 
-            // Daily spin — pulses coral when a spin is available today.
-            Button(action: { showingDailySpin = true }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "gift.fill")
-                        .font(.system(size: 14))
-                    Text(storeManager.canSpinNow ? "Free Coins" : "Come back tomorrow")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundColor(storeManager.canSpinNow ? .white : .brandPrimary.opacity(0.6))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    Group {
-                        if storeManager.canSpinNow {
-                            LinearGradient(colors: Color.primaryGradient, startPoint: .leading, endPoint: .trailing)
-                        } else {
-                            Color.brandSecondary.opacity(0.6)
-                        }
+            // Pro entry point (replaces the Daily Spin "Free Coins" button).
+            if !storeManager.isPro {
+                Button(action: { showingPaywall = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 14))
+                        Text("Go Pro")
+                            .font(.system(size: 14, weight: .semibold))
                     }
-                )
-                .clipShape(Capsule())
-                .shadow(color: storeManager.canSpinNow ? .brandAccent.opacity(0.35) : .clear,
-                        radius: 10, x: 0, y: 4)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(colors: Color.primaryGradient, startPoint: .leading, endPoint: .trailing)
+                    )
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .disabled(!storeManager.canSpinNow)
         }
+        .frame(minHeight: 36)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

@@ -6,12 +6,15 @@
 //  StoreKit itself. StoreKit is Apple's code; what we own (and what breaks in
 //  practice) is the balance/state math on top of it.
 //
-//  Covers the same 5 checks the user asked about, phrased as unit tests:
-//    • addCoins(5)  → balance +5, isPro unchanged
-//    • addCoins(15) → balance +15, isPro unchanged
-//    • flip isPro on (as if monthly sub verified) → coin metering bypassed
-//    • flip isPro on (as if yearly sub verified)  → same behaviour
-//    • coin balance persists across StoreManager re-init (restore semantics)
+//  Pricing model (v2.9+): one free export for new installs, then Pro
+//  (monthly or yearly). Coins are no longer sold, but existing balances and
+//  late coin transactions are still credited and spent.
+//    • fresh install → 0 coins, one free export
+//    • first save uses the free export; the next one needs Pro or coins
+//    • addCoins(5/15) → balance +5/+15, isPro unchanged (legacy credits)
+//    • flip isPro on (as if monthly/yearly sub verified) → metering bypassed
+//    • balances and the free-export flag persist across re-init
+//    • existing coin installs and v2.3 installs migrate without a bonus export
 //
 
 import XCTest
@@ -24,13 +27,8 @@ final class StoreManagerTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
 
-        // Wipe UserDefaults keys so we start fresh at initialFreeCoins.
-        for key in [
-            "moviemaker.coinBalance",
-            "moviemaker.coinsInitialized",
-            "moviemaker.freeExportsUsed",
-            "moviemaker.lastSpinDate",
-        ] {
+        // Wipe UserDefaults keys so we start as a brand-new install.
+        for key in Self.storeKeys {
             UserDefaults.standard.removeObject(forKey: key)
         }
         // Also clear any leftover consumable idempotency markers.
@@ -40,9 +38,32 @@ final class StoreManagerTests: XCTestCase {
         }
 
         store = StoreManager()
-        XCTAssertEqual(store.coinBalance, StoreManager.initialFreeCoins,
-                       "fresh install should seed with initialFreeCoins")
+        XCTAssertEqual(store.coinBalance, 0, "fresh install gets no coins")
+        XCTAssertTrue(store.hasFreeExport, "fresh install gets one free export")
         XCTAssertFalse(store.isPro, "fresh install is not Pro")
+    }
+
+    static let storeKeys = [
+        "moviemaker.coinBalance",
+        "moviemaker.coinsInitialized",
+        "moviemaker.freeExportsUsed",
+        "moviemaker.firstFreeExportUsed",
+        "moviemaker.lastSpinDate",
+    ]
+
+    /// Wipe state and build a StoreManager as if upgrading from an older build.
+    private func reinitAfter(_ prepare: (UserDefaults) -> Void) {
+        store = nil
+        let ud = UserDefaults.standard
+        for key in Self.storeKeys { ud.removeObject(forKey: key) }
+        prepare(ud)
+        store = StoreManager()
+    }
+
+    /// Spend the new-install free export so coin math can be tested on its own.
+    private func useFreeExport() {
+        store.recordExport()
+        XCTAssertFalse(store.hasFreeExport)
     }
 
     override func tearDown() async throws {
@@ -84,9 +105,102 @@ final class StoreManagerTests: XCTestCase {
                        "addCoins should no-op on zero/negative amounts")
     }
 
+    // MARK: - Free first export
+
+    func testFirstExportIsFreeThenPaywall() {
+        XCTAssertTrue(store.canStartExport, "first export needs no purchase")
+        store.recordExport()
+        XCTAssertFalse(store.hasFreeExport, "free export is used up after one save")
+        XCTAssertEqual(store.coinBalance, 0, "free export must not touch coins")
+        XCTAssertFalse(store.canStartExport,
+                       "second export as a free user must hit the paywall")
+    }
+
+    func testFreeExportUsedPersistsAcrossReInit() {
+        store.recordExport()
+        store = nil
+        store = StoreManager()
+        XCTAssertFalse(store.hasFreeExport,
+                       "relaunching must not hand out another free export")
+        XCTAssertFalse(store.canStartExport)
+    }
+
+    func testUnusedFreeExportPersistsAcrossReInit() {
+        store = nil
+        store = StoreManager()
+        XCTAssertTrue(store.hasFreeExport,
+                      "an unused free export survives relaunch")
+    }
+
+    func testProDoesNotConsumeFreeExport() {
+        store.isPro = true
+        store.recordExport()
+        XCTAssertTrue(store.hasFreeExport)
+    }
+
+    // MARK: - Existing users keep what they have
+
+    func testExistingCoinInstallKeepsCoinsWithoutBonusExport() {
+        reinitAfter { ud in
+            ud.set(true, forKey: "moviemaker.coinsInitialized")
+            ud.set(4, forKey: "moviemaker.coinBalance")
+        }
+        XCTAssertEqual(store.coinBalance, 4, "existing coins are kept")
+        XCTAssertFalse(store.hasFreeExport,
+                       "existing installs already had their starter coin")
+        XCTAssertTrue(store.canStartExport, "leftover coins still export")
+    }
+
+    func testExistingInstallWithNoCoinsHitsPaywall() {
+        reinitAfter { ud in
+            ud.set(true, forKey: "moviemaker.coinsInitialized")
+            ud.set(0, forKey: "moviemaker.coinBalance")
+        }
+        XCTAssertFalse(store.canStartExport)
+    }
+
+    func testLegacyV23InstallMigratesToCoins() {
+        reinitAfter { ud in
+            ud.set(0, forKey: "moviemaker.freeExportsUsed")
+        }
+        XCTAssertEqual(store.coinBalance, StoreManager.initialFreeCoins,
+                       "v2.3 users who never exported keep their starter coin")
+        XCTAssertFalse(store.hasFreeExport, "and get no extra free export")
+    }
+
+    func testLeftoverCoinsSpendAfterFreeExport() {
+        store.addCoins(2)
+        store.recordExport()                 // free export
+        XCTAssertEqual(store.coinBalance, 2)
+        store.recordExport()                 // first coin
+        store.recordExport()                 // second coin
+        XCTAssertEqual(store.coinBalance, 0)
+        XCTAssertFalse(store.canStartExport)
+    }
+
+    // MARK: - What the paywall sells
+
+    func testPaywallSellsProOnly() {
+        XCTAssertEqual(StoreManager.sellableProductIDs,
+                       [StoreManager.yearlySubscriptionID, StoreManager.monthlySubscriptionID])
+        for id in StoreManager.consumableIDs {
+            XCTAssertFalse(StoreManager.sellableProductIDs.contains(id),
+                           "coin packs must not be offered")
+        }
+    }
+
+    func testLegacyCoinTransactionsStillCredit() {
+        // Coins are no longer sold, but a re-delivered coin transaction must
+        // still be recognised and credited.
+        XCTAssertEqual(StoreManager.coinsForProduct(StoreManager.coins5ID), 5)
+        XCTAssertEqual(StoreManager.coinsForProduct(StoreManager.coins15ID), 15)
+        XCTAssertTrue(StoreManager.allProductIDs.contains(StoreManager.coins5ID))
+    }
+
     // MARK: - Export metering
 
     func testExportDecrementsCoinBalance() {
+        useFreeExport()
         store.addCoins(3)
         let before = store.coinBalance
         store.recordExport()
@@ -94,6 +208,7 @@ final class StoreManagerTests: XCTestCase {
     }
 
     func testExportFloorsAtZero() {
+        useFreeExport()
         // Burn everything, then try one more.
         while store.coinBalance > 0 { store.recordExport() }
         store.recordExport()
@@ -102,8 +217,9 @@ final class StoreManagerTests: XCTestCase {
     }
 
     func testCanStartExportReflectsBalance() {
-        XCTAssertTrue(store.canStartExport,
-                      "starts free with initialFreeCoins in the balance")
+        useFreeExport()
+        store.addCoins(1)
+        XCTAssertTrue(store.canStartExport, "leftover coins allow an export")
         while store.coinBalance > 0 { store.recordExport() }
         XCTAssertFalse(store.canStartExport,
                        "no coins = cannot start export as a free user")
@@ -149,10 +265,10 @@ final class StoreManagerTests: XCTestCase {
     }
 
     func testFreshInitDoesNotDoubleGrantFreeCoins() {
-        // First init: gets initialFreeCoins.
-        XCTAssertEqual(store.coinBalance, StoreManager.initialFreeCoins)
+        // First init: no coins, one free export.
+        XCTAssertEqual(store.coinBalance, 0)
         // Second init on same UserDefaults: keeps whatever's stored, does
-        // NOT re-grant free coins.
+        // NOT grant coins.
         store.addCoins(2)
         let saved = store.coinBalance
         store = StoreManager()

@@ -67,6 +67,9 @@ struct ContentView: View {
                         onComplete: { url in
                             outputURL = url
                             currentScreen = .completion
+                        },
+                        onBackToEditing: {
+                            currentScreen = .settings
                         }
                     )
 
