@@ -111,6 +111,7 @@
           "productID": "com.christianokeke.moviemaker.pro.monthly",
           "recurringSubscriptionPeriod": "P1M",
           "referenceName": "Movie Maker Pro Monthly",
+          "subscriptionGroupID": "87E70472-E4C7-4C80-8EE2-D9B5955F77B0",
           "type": "RecurringSubscription"
         },
         {
@@ -135,6 +136,7 @@
           "productID": "com.christianokeke.moviemaker.pro.yearly",
           "recurringSubscriptionPeriod": "P1Y",
           "referenceName": "Movie Maker Pro Yearly",
+          "subscriptionGroupID": "87E70472-E4C7-4C80-8EE2-D9B5955F77B0",
           "type": "RecurringSubscription"
         }
       ]
