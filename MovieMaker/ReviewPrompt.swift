@@ -2,14 +2,16 @@ import Foundation
 import StoreKit
 import UIKit
 
-/// In-app review prompt. Fires Apple's SKStoreReviewController the third
-/// time the user successfully exports a video, once per app version.
+/// In-app review prompt. Fires Apple's SKStoreReviewController the first
+/// time the user successfully saves a reel (the free export for new users),
+/// once per app version. Free users can't save a second reel without Pro, so
+/// waiting for a third save would mean most people are never asked.
 /// Apple additionally caps to 3 prompts per 365 days per user, so the
 /// per-version guard prevents pestering across quick releases.
 enum ReviewPrompt {
     private static let exportCountKey = "moviemaker.successfulExportCount"
     private static let lastVersionKey = "moviemaker.lastReviewPromptVersion"
-    private static let triggerAfterExports = 3
+    private static let triggerAfterExports = 1
 
     /// Call once per successful export, from the .success branch of the
     /// saveToPhotoLibrary callback.
